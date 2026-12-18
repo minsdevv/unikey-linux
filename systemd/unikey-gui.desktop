@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Unikey Linux
+Comment=Bảng điều khiển và công cụ chuyển mã Unikey Linux
+Exec=unikey-gui
+Terminal=false
+Type=Application
+Categories=Utility;Settings;
+Keywords=unikey;vietnamese;vni;telex;ime;

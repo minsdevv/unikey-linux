@@ -1,0 +1,14 @@
+[Unit]
+Description=Unikey Linux — Windows Unikey-style Vietnamese input engine (Hyprland/Wayland)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/unikey-linux
+Restart=on-failure
+RestartSec=2
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=graphical-session.target

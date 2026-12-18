@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/unikey-core",
+    "crates/unikey-daemon",
+    "crates/unikey-ctl",
+    "crates/unikey-gui",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["minsdev"]
+description = "Windows Unikey-style Vietnamese input engine for Linux/Wayland (Hyprland) with zero pre-edit underline"
+
+[workspace.dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+dirs = "6"
+unikey-core = { path = "crates/unikey-core" }
