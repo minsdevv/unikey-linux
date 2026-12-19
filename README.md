@@ -141,7 +141,7 @@ sudo udevadm trigger --subsystem-match=misc --attr-match=name=uinput
 
 ### 1. Clone, kiểm tra & cài đặt
 ```bash
-git clone <url-repo-cua-ban> unikey-linux
+git clone https://github.com/minsdevv/unikey-linux.git
 cd unikey-linux
 
 # Build release và cài 3 binary (unikey-linux, unikey-ctl, unikey-gui) vào ~/.local/bin

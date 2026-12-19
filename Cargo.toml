@@ -12,7 +12,8 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 authors = ["minsdev"]
-description = "Windows Unikey-style Vietnamese input engine for Linux/Wayland (Hyprland) with zero pre-edit underline"
+repository = "https://github.com/minsdevv/unikey-linux"
+description = "Windows Unikey/EVKey-style Vietnamese input engine for Linux (Wayland & Xorg) with zero pre-edit underline"
 
 [workspace.dependencies]
 anyhow = "1"
