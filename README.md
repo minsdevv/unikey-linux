@@ -19,7 +19,7 @@ Bộ gõ tiếng Việt viết bằng **Rust** mô phỏng trực tiếp cơ ch�
   - **Wayland**: `zwp_virtual_keyboard_v1` với keymap XKB tĩnh 67 cặp chữ thường/hoa (134 ký tự tiếng Việt) trên một luồng FIFO duy nhất.
   - **Xorg / X11**: `XTest` (`x11rb` thuần Rust, không cần thư viện C Xlib) + ánh xạ Unicode keysym (`0x0100_0000 | codepoint`) và tự khôi phục keymap khi thoát.
 - **Smart Switch theo ứng dụng**: tự nhớ trạng thái `V`/`E` cho từng cửa sổ qua Hyprland IPC (`.socket2.sock`) hoặc X11 `_NET_ACTIVE_WINDOW` (`WM_CLASS`).
-- **Giao diện cấu hình GTK4 phong cách `fcitx5-configtool`** (`unikey-gui`): sidebar 5 mục, công tắc từng tính năng, bảng gõ tắt (macro giữ viết hoa), công cụ chuyển mã `Unicode ↔ TCVN3 (ABC) ↔ VNI Windows` (`Ctrl+Shift+F6`), và icon System Tray **`V` đỏ / `E` xanh** (`StatusNotifierItem`).
+- **Giao diện cấu hình dạng Popup phong cách KDE Breeze** (`unikey-gui`): tự động float giữa màn hình (nhấn `Esc` để đóng nhanh), sidebar 5 mục, trình ghi phím tắt tùy chỉnh kiểu KDE `KKeySequenceWidget` (hỗ trợ cả tổ hợp bổ trợ như `Ctrl+Alt`, `Ctrl+Shift`, `Alt+Shift` lẫn phím ký tự như `Alt+Z`, `Ctrl+Space`, `Super+Space`), bảng gõ tắt (macro giữ viết hoa), công cụ chuyển mã `Unicode ↔ TCVN3 (ABC) ↔ VNI Windows` và icon System Tray **`V` đỏ / `E` xanh**.
 
 ---
 
@@ -236,7 +236,8 @@ telex_w_horn = true           # false: giữ w thuần (rất hợp cho mode hyb
 allow_dd_abbrev = true        # ddc/d9c/dc9 -> đc, dddc -> ddc
 backspace_restore = true      # Khôi phục từ khi nhấn Backspace qua dấu cách
 macro_enabled = true
-toggle_hotkey = "both"        # "ctrl-shift" | "alt-z" | "both"
+toggle_shortcuts = ["Ctrl+Shift", "Alt+Z"]  # Tùy chỉnh tự do: ["Ctrl+Alt"], ["Ctrl+Space"], ["Alt+Shift"], ...
+gui_shortcut = "Ctrl+Shift+F6"              # Phím mở popup cấu hình KDE Breeze
 smart_switch = true           # Nhớ V/E theo từng cửa sổ (Hyprland / X11)
 english_apps = ["kitty"]      # Các window class mặc định tắt tiếng Việt
 omnibox_fix = "off"           # "off" | "auto" | "dot" | "space"

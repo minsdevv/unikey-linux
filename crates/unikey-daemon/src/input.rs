@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-use unikey_core::config::{OmniboxFix, ToggleHotkey};
+use unikey_core::config::{HotkeySpec, OmniboxFix};
 use unikey_core::engine::{EngineAction, KeyInput};
 
 use crate::DaemonState;
@@ -179,6 +179,12 @@ fn create_uinput_keyboard() -> Result<VirtualDevice> {
     Ok(dev)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ArmedChordAction {
+    ToggleEnabled,
+    OpenGui,
+}
+
 #[derive(Default)]
 struct ModifierTracker {
     left_shift: bool,
@@ -190,7 +196,8 @@ struct ModifierTracker {
     left_meta: bool,
     right_meta: bool,
     caps_lock: bool,
-    ctrl_shift_armed: bool,
+    /// Armed modifier-only chord (e.g. `Ctrl+Alt`, `Ctrl+Shift`, `Alt+Shift`) waiting for release.
+    armed_chord: Option<(HotkeySpec, ArmedChordAction)>,
     /// Tracks whether we currently hold KEY_LEFTSHIFT down on uinput (lazy-synced on demand
     /// so bare Shift during Vietnamese typing never causes Hyprland keyboard/keymap switching!).
     uinput_shift_down: bool,
@@ -425,10 +432,9 @@ fn handle_key_event(
 ) {
     let vn_enabled = state.lock().ok().is_some_and(|st| st.engine.is_enabled());
 
-    // 1. Track modifier keys & classic Unikey Ctrl+Shift toggle-on-release!
+    // 1. Track modifier keys & customizable modifier-only chords (e.g. Ctrl+Alt, Ctrl+Shift, Alt+Shift)!
     if is_modifier_key(code) {
         let pressed = value != 0;
-        let was_armed = mods.ctrl_shift_armed;
         let is_shift = matches!(code, KeyCode::KEY_LEFTSHIFT | KeyCode::KEY_RIGHTSHIFT);
 
         match code {
@@ -478,46 +484,71 @@ fn handle_key_event(
             }
         }
 
-        // Ctrl+Shift state machine: arm when Ctrl+Shift both held without Alt/Meta;
-        // fire on release of Ctrl or Shift if no other key was pressed in between!
-        if value == 1 && mods.ctrl() && mods.shift() && !mods.alt() && !mods.meta() {
-            mods.ctrl_shift_armed = true;
-        } else if mods.alt() || mods.meta() {
-            mods.ctrl_shift_armed = false;
-        } else if value == 0
-            && was_armed
-            && matches!(
-                code,
-                KeyCode::KEY_LEFTCTRL
-                    | KeyCode::KEY_RIGHTCTRL
-                    | KeyCode::KEY_LEFTSHIFT
-                    | KeyCode::KEY_RIGHTSHIFT
-            )
-        {
-            mods.ctrl_shift_armed = false;
-            if let Ok(mut st) = state.lock()
-                && matches!(
-                    st.engine.config().toggle_hotkey,
-                    ToggleHotkey::CtrlShift | ToggleHotkey::Both
-                )
-            {
-                let enabled = st.toggle_enabled_for_active_window();
-                tracing::info!(
-                    "Hotkey Ctrl+Shift -> {}",
-                    if enabled {
-                        "Vietnamese (V)"
-                    } else {
-                        "English (E)"
+        // Dynamic modifier-only chord state machine (supports Ctrl+Alt, Ctrl+Shift, Alt+Shift, Super+Shift, ...)
+        if code != KeyCode::KEY_CAPSLOCK {
+            if value == 1 {
+                let matched = state.lock().ok().and_then(|st| {
+                    let cfg = st.engine.config();
+                    for spec in cfg.parsed_toggle_shortcuts() {
+                        if spec.is_modifier_chord()
+                            && spec.matches_modifiers(
+                                mods.ctrl(),
+                                mods.shift(),
+                                mods.alt(),
+                                mods.meta(),
+                            )
+                        {
+                            return Some((spec, ArmedChordAction::ToggleEnabled));
+                        }
                     }
-                );
+                    if let Some(gui_spec) = cfg.parsed_gui_shortcut()
+                        && gui_spec.is_modifier_chord()
+                        && gui_spec.matches_modifiers(
+                            mods.ctrl(),
+                            mods.shift(),
+                            mods.alt(),
+                            mods.meta(),
+                        )
+                    {
+                        return Some((gui_spec, ArmedChordAction::OpenGui));
+                    }
+                    None
+                });
+                mods.armed_chord = matched;
+            } else if value == 0
+                && let Some((spec, action)) = mods.armed_chord.take()
+            {
+                match action {
+                    ArmedChordAction::ToggleEnabled => {
+                        if let Ok(mut st) = state.lock() {
+                            let enabled = st.toggle_enabled_for_active_window();
+                            tracing::info!(
+                                "Hotkey {} -> {}",
+                                spec.to_config_string(),
+                                if enabled {
+                                    "Vietnamese (V)"
+                                } else {
+                                    "English (E)"
+                                }
+                            );
+                        }
+                    }
+                    ArmedChordAction::OpenGui => {
+                        tracing::info!(
+                            "Hotkey {} -> launching unikey-gui",
+                            spec.to_config_string()
+                        );
+                        spawn_gui();
+                    }
+                }
             }
         }
         return;
     }
 
-    // Any non-modifier key disarms Ctrl+Shift toggle (so Ctrl+Shift+C/V/T never toggles!)
+    // Any non-modifier key disarms modifier-only chords (so Ctrl+Alt+T / Ctrl+Shift+C never toggles!)
     if value == 1 {
-        mods.ctrl_shift_armed = false;
+        mods.armed_chord = None;
     }
 
     // 2. Handle release (value == 0) and hardware repeat (value == 2)
@@ -562,37 +593,59 @@ fn handle_key_event(
 
     // --- From here on, value == 1 (fresh key press) ---
 
-    // 3. Classic Unikey Alt+Z toggle hotkey
-    if mods.alt() && !mods.ctrl() && !mods.meta() && !mods.shift() && code == KeyCode::KEY_Z {
-        let should_toggle = state.lock().ok().is_some_and(|st| {
-            matches!(
-                st.engine.config().toggle_hotkey,
-                ToggleHotkey::AltZ | ToggleHotkey::Both
-            )
+    // 3. Customizable key-combo shortcuts (e.g. Alt+Z, Ctrl+Space, Super+Space, F9, Ctrl+Shift+F6)
+    if let Some(key_name) = evdev_to_hotkey_name(code) {
+        let matched = state.lock().ok().and_then(|st| {
+            let cfg = st.engine.config();
+            for spec in cfg.parsed_toggle_shortcuts() {
+                if spec.matches_key_combo(
+                    mods.ctrl(),
+                    mods.shift(),
+                    mods.alt(),
+                    mods.meta(),
+                    key_name,
+                ) {
+                    return Some((spec, ArmedChordAction::ToggleEnabled));
+                }
+            }
+            if let Some(gui_spec) = cfg.parsed_gui_shortcut()
+                && gui_spec.matches_key_combo(
+                    mods.ctrl(),
+                    mods.shift(),
+                    mods.alt(),
+                    mods.meta(),
+                    key_name,
+                )
+            {
+                return Some((gui_spec, ArmedChordAction::OpenGui));
+            }
+            None
         });
-        if should_toggle {
+
+        if let Some((spec, action)) = matched {
             suppressed_keys.insert(code.0);
-            if let Ok(mut st) = state.lock() {
-                let enabled = st.toggle_enabled_for_active_window();
-                tracing::info!(
-                    "Hotkey Alt+Z -> {}",
-                    if enabled {
-                        "Vietnamese (V)"
-                    } else {
-                        "English (E)"
+            match action {
+                ArmedChordAction::ToggleEnabled => {
+                    if let Ok(mut st) = state.lock() {
+                        let enabled = st.toggle_enabled_for_active_window();
+                        tracing::info!(
+                            "Hotkey {} -> {}",
+                            spec.to_config_string(),
+                            if enabled {
+                                "Vietnamese (V)"
+                            } else {
+                                "English (E)"
+                            }
+                        );
                     }
-                );
+                }
+                ArmedChordAction::OpenGui => {
+                    tracing::info!("Hotkey {} -> launching unikey-gui", spec.to_config_string());
+                    spawn_gui();
+                }
             }
             return;
         }
-    }
-
-    // 4. Classic Unikey Ctrl+Shift+F6 -> open Unikey Settings/Toolkit GUI
-    if mods.ctrl() && mods.shift() && !mods.alt() && !mods.meta() && code == KeyCode::KEY_F6 {
-        suppressed_keys.insert(code.0);
-        tracing::info!("Hotkey Ctrl+Shift+F6 -> launching unikey-gui");
-        spawn_gui();
-        return;
     }
 
     // 5. Any Ctrl / Alt / Super shortcut -> reset buffer and pass straight through uinput!
@@ -860,6 +913,82 @@ fn evdev_to_key_input(code: KeyCode, shift: bool, caps: bool) -> Option<KeyInput
         KeyCode::KEY_KPPLUS => Some(KeyInput::numpad('+')),
         KeyCode::KEY_KPDOT => Some(KeyInput::numpad('.')),
 
+        _ => None,
+    }
+}
+
+fn evdev_to_hotkey_name(code: KeyCode) -> Option<&'static str> {
+    match code {
+        KeyCode::KEY_A => Some("A"),
+        KeyCode::KEY_B => Some("B"),
+        KeyCode::KEY_C => Some("C"),
+        KeyCode::KEY_D => Some("D"),
+        KeyCode::KEY_E => Some("E"),
+        KeyCode::KEY_F => Some("F"),
+        KeyCode::KEY_G => Some("G"),
+        KeyCode::KEY_H => Some("H"),
+        KeyCode::KEY_I => Some("I"),
+        KeyCode::KEY_J => Some("J"),
+        KeyCode::KEY_K => Some("K"),
+        KeyCode::KEY_L => Some("L"),
+        KeyCode::KEY_M => Some("M"),
+        KeyCode::KEY_N => Some("N"),
+        KeyCode::KEY_O => Some("O"),
+        KeyCode::KEY_P => Some("P"),
+        KeyCode::KEY_Q => Some("Q"),
+        KeyCode::KEY_R => Some("R"),
+        KeyCode::KEY_S => Some("S"),
+        KeyCode::KEY_T => Some("T"),
+        KeyCode::KEY_U => Some("U"),
+        KeyCode::KEY_V => Some("V"),
+        KeyCode::KEY_W => Some("W"),
+        KeyCode::KEY_X => Some("X"),
+        KeyCode::KEY_Y => Some("Y"),
+        KeyCode::KEY_Z => Some("Z"),
+        KeyCode::KEY_0 => Some("0"),
+        KeyCode::KEY_1 => Some("1"),
+        KeyCode::KEY_2 => Some("2"),
+        KeyCode::KEY_3 => Some("3"),
+        KeyCode::KEY_4 => Some("4"),
+        KeyCode::KEY_5 => Some("5"),
+        KeyCode::KEY_6 => Some("6"),
+        KeyCode::KEY_7 => Some("7"),
+        KeyCode::KEY_8 => Some("8"),
+        KeyCode::KEY_9 => Some("9"),
+        KeyCode::KEY_F1 => Some("F1"),
+        KeyCode::KEY_F2 => Some("F2"),
+        KeyCode::KEY_F3 => Some("F3"),
+        KeyCode::KEY_F4 => Some("F4"),
+        KeyCode::KEY_F5 => Some("F5"),
+        KeyCode::KEY_F6 => Some("F6"),
+        KeyCode::KEY_F7 => Some("F7"),
+        KeyCode::KEY_F8 => Some("F8"),
+        KeyCode::KEY_F9 => Some("F9"),
+        KeyCode::KEY_F10 => Some("F10"),
+        KeyCode::KEY_F11 => Some("F11"),
+        KeyCode::KEY_F12 => Some("F12"),
+        KeyCode::KEY_SPACE => Some("Space"),
+        KeyCode::KEY_TAB => Some("Tab"),
+        KeyCode::KEY_ENTER => Some("Enter"),
+        KeyCode::KEY_BACKSPACE => Some("Backspace"),
+        KeyCode::KEY_GRAVE => Some("Grave"),
+        KeyCode::KEY_MINUS => Some("Minus"),
+        KeyCode::KEY_EQUAL => Some("Equal"),
+        KeyCode::KEY_LEFTBRACE => Some("LeftBracket"),
+        KeyCode::KEY_RIGHTBRACE => Some("RightBracket"),
+        KeyCode::KEY_BACKSLASH => Some("Backslash"),
+        KeyCode::KEY_SEMICOLON => Some("Semicolon"),
+        KeyCode::KEY_APOSTROPHE => Some("Apostrophe"),
+        KeyCode::KEY_COMMA => Some("Comma"),
+        KeyCode::KEY_DOT => Some("Period"),
+        KeyCode::KEY_SLASH => Some("Slash"),
+        KeyCode::KEY_INSERT => Some("Insert"),
+        KeyCode::KEY_DELETE => Some("Delete"),
+        KeyCode::KEY_HOME => Some("Home"),
+        KeyCode::KEY_END => Some("End"),
+        KeyCode::KEY_PAGEUP => Some("PageUp"),
+        KeyCode::KEY_PAGEDOWN => Some("PageDown"),
+        KeyCode::KEY_PAUSE => Some("Pause"),
         _ => None,
     }
 }
