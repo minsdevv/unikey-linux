@@ -19,7 +19,7 @@ Bộ gõ tiếng Việt viết bằng **Rust** mô phỏng trực tiếp cơ ch�
   - **Wayland**: `zwp_virtual_keyboard_v1` với keymap XKB tĩnh 67 cặp chữ thường/hoa (134 ký tự tiếng Việt) trên một luồng FIFO duy nhất.
   - **Xorg / X11**: `XTest` (`x11rb` thuần Rust, không cần thư viện C Xlib) + ánh xạ Unicode keysym (`0x0100_0000 | codepoint`) và tự khôi phục keymap khi thoát.
 - **Smart Switch theo ứng dụng**: tự nhớ trạng thái `V`/`E` cho từng cửa sổ qua Hyprland IPC (`.socket2.sock`) hoặc X11 `_NET_ACTIVE_WINDOW` (`WM_CLASS`).
-- **Giao diện cấu hình dạng Popup phong cách KDE Breeze** (`unikey-gui`): tự động float giữa màn hình (nhấn `Esc` để đóng nhanh), sidebar 5 mục, trình ghi phím tắt tùy chỉnh kiểu KDE `KKeySequenceWidget` (hỗ trợ cả tổ hợp bổ trợ như `Ctrl+Alt`, `Ctrl+Shift`, `Alt+Shift` lẫn phím ký tự như `Alt+Z`, `Ctrl+Space`, `Super+Space`), bảng gõ tắt (macro giữ viết hoa), công cụ chuyển mã `Unicode ↔ TCVN3 (ABC) ↔ VNI Windows` và icon System Tray **`V` đỏ / `E` xanh**.
+- **Giao diện cấu hình dạng Popup phong cách KDE Plasma 6 System Settings** (`unikey-gui`): tự động float giữa màn hình (nhấn `Esc` để đóng nhanh), thanh tìm kiếm + sidebar phân nhóm icon màu + công tắc `Tiếng Việt` trực tiếp trên sidebar, trình ghi phím tắt tùy chỉnh kiểu KDE `KKeySequenceWidget` (hỗ trợ cả tổ hợp bổ trợ như `Ctrl+Alt`, `Ctrl+Shift`, `Alt+Shift` lẫn phím ký tự như `Alt+Z`, `Ctrl+Space`, `Super+Space`), bảng gõ tắt (macro giữ viết hoa), công cụ chuyển mã `Unicode ↔ TCVN3 (ABC) ↔ VNI Windows` và icon System Tray **`V` đỏ / `E` xanh**.
 
 ---
 
@@ -47,7 +47,7 @@ Bộ gõ tiếng Việt viết bằng **Rust** mô phỏng trực tiếp cơ ch�
 - **Wayland**: `wayland-client` 0.31 + `wayland-protocols-misc` (`zwp_virtual_keyboard_v1`)
 - **Xorg / X11**: `x11rb` 0.14 (thuần Rust, feature `xtest`)
 - **System Tray**: `ksni` 0.3 (`StatusNotifierItem` với `async-io` trên luồng nền chống deadlock)
-- **GUI**: `gtk4` 0.11 (phong cách `fcitx5-configtool`)
+- **GUI**: `gtk4` 0.11 (popup phong cách KDE Plasma 6 System Settings / Breeze Dark)
 
 ```text
 unikey-linux/
@@ -72,7 +72,7 @@ unikey-linux/
 │   │       ├── tray.rs       # System Tray icon V/E không chặn luồng phím
 │   │       └── ipc_server.rs # Unix socket IPC & chuyển mã clipboard (Wayland/Xorg)
 │   ├── unikey-ctl/           # Binary `unikey-ctl`: CLI điều khiển & JSON cho Waybar
-│   └── unikey-gui/           # Binary `unikey-gui`: Giao diện cấu hình GTK4 phong cách fcitx5-configtool
+│   └── unikey-gui/           # Binary `unikey-gui`: Popup cấu hình GTK4 phong cách KDE Plasma 6 System Settings
 ├── scripts/
 │   ├── install.sh            # Build release & cài vào ~/.local/bin + systemd user + .desktop
 │   ├── switch-to-unikey.sh   # Tạm tắt fcitx5/ibus và chạy unikey-linux
