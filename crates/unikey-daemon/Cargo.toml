@@ -20,6 +20,6 @@ evdev = "0.13"
 wayland-client = "0.31"
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
 libc = "0.2"
-ctrlc = "3.4"
+ctrlc = { version = "3.4", features = ["termination"] }
 ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] }
 x11rb = { version = "0.14", features = ["xtest"] }

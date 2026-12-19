@@ -1,13 +1,17 @@
 [Unit]
-Description=Unikey Linux — Windows Unikey-style Vietnamese input engine (Hyprland/Wayland)
+Description=Unikey Linux — Windows Unikey-style Vietnamese input engine (Wayland & Xorg)
 PartOf=graphical-session.target
 After=graphical-session.target
+StartLimitIntervalSec=30
+StartLimitBurst=5
 
 [Service]
 Type=simple
 ExecStart=%h/.local/bin/unikey-linux
 Restart=on-failure
 RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=5
 Environment=RUST_LOG=info
 
 [Install]

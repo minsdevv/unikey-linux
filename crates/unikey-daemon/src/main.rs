@@ -152,6 +152,7 @@ fn main() -> Result<()> {
         return run_preflight_check(backend_choice);
     }
 
+    ipc_server::ensure_single_instance()?;
     warn_if_conflicting_ime_running();
 
     let config = Config::load();

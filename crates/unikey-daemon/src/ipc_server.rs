@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,10 +10,24 @@ use std::time::Duration;
 use unikey_core::ipc::{IpcRequest, IpcResponse, socket_path};
 use unikey_core::{Charset, ConvertOptions, convert_text};
 
+/// Fail fast if another live `unikey-linux` daemon is already listening on the IPC socket.
+/// Prevents duplicate launches (e.g. running manually + systemd service) from breaking the live daemon.
+pub fn ensure_single_instance() -> Result<()> {
+    let path = socket_path();
+    if path.exists() && UnixStream::connect(&path).is_ok() {
+        anyhow::bail!(
+            "unikey-linux đang chạy sẵn trên {}. Hãy tắt tiến trình cũ bằng `unikey-ctl quit` trước khi khởi chạy lại.",
+            path.display()
+        );
+    }
+    Ok(())
+}
+
 pub fn spawn_ipc_server<F>(running: Arc<AtomicBool>, handler: F) -> Result<()>
 where
     F: Fn(IpcRequest) -> IpcResponse + Send + Sync + 'static,
 {
+    ensure_single_instance()?;
     let path = socket_path();
     if path.exists() {
         let _ = fs::remove_file(&path);
