@@ -16,7 +16,7 @@ Bộ gõ tiếng Việt viết bằng **Rust** mô phỏng trực tiếp cơ ch�
 - **Tùy biến chi tiết phím `w`**: tách riêng 2 công tắc — tắt gõ `w` đầu từ / đứng riêng thành `ư`, hoặc tắt hẳn `w` bỏ dấu `ă/ơ/ư` (cực tiện cho chế độ `Hybrid` + số `7`/`8`).
 - **Bỏ dấu tự do, kiểm tra chính tả & tự khôi phục tiếng Anh**: hỗ trợ cả kiểu cũ (`òa, úy`) lẫn kiểu mới (`oà, uý`), ghép `ươ/gi/qu`, giữ nguyên từ tiếng Anh (`window`, `software`, `config`, `pass123`, `user1`).
 - **Tự động nhận diện Wayland & Xorg**:
-  - **Wayland**: `zwp_virtual_keyboard_v1` với keymap XKB tĩnh 67 cặp chữ thường/hoa (134 ký tự tiếng Việt) trên một luồng FIFO duy nhất.
+  - **Wayland**: `zwp_virtual_keyboard_v1` với keymap XKB tĩnh 34 keycode 4 tầng (`Shift` + `Level3/Mod5` cho đủ 134 ký tự tiếng Việt, tránh toàn bộ phím `XF86Audio*`/`XF86AudioMicMute`/`XF86ScreenSaver`) trên một luồng FIFO duy nhất.
   - **Xorg / X11**: `XTest` (`x11rb` thuần Rust, không cần thư viện C Xlib) + ánh xạ Unicode keysym (`0x0100_0000 | codepoint`) và tự khôi phục keymap khi thoát.
 - **Smart Switch theo ứng dụng**: tự nhớ trạng thái `V`/`E` cho từng cửa sổ qua Hyprland IPC (`.socket2.sock`) hoặc X11 `_NET_ACTIVE_WINDOW` (`WM_CLASS`).
 - **Giao diện cấu hình dạng Popup phong cách KDE Plasma 6 System Settings** (`unikey-gui`): tự động float giữa màn hình (nhấn `Esc` để đóng nhanh), thanh tìm kiếm + sidebar phân nhóm icon màu + công tắc `Tiếng Việt` trực tiếp trên sidebar, trình ghi phím tắt tùy chỉnh kiểu KDE `KKeySequenceWidget` (hỗ trợ cả tổ hợp bổ trợ như `Ctrl+Alt`, `Ctrl+Shift`, `Alt+Shift` lẫn phím ký tự như `Alt+Z`, `Ctrl+Space`, `Super+Space`), bảng gõ tắt (macro giữ viết hoa), công cụ chuyển mã `Unicode ↔ TCVN3 (ABC) ↔ VNI Windows` và icon System Tray **`V` đỏ / `E` xanh**.
@@ -35,7 +35,7 @@ Bộ gõ tiếng Việt viết bằng **Rust** mô phỏng trực tiếp cơ ch�
 
 > **Lưu ý về phân tích lý thuyết trên Xorg & wlroots khác:**
 > - **Xorg (`x11.rs`)**: Dùng chuẩn X11 core `GetKeyboardMapping`/`ChangeKeyboardMapping` + `XTEST` extension (giống cơ chế của `xdotool` và chế độ XTest của `ibus-bamboo`). Nếu X server chỉ còn ít keycode trống (< 67), daemon tự dùng vòng đệm LRU động + `2ms` chờ `MappingNotify`. Một số game dùng Raw Input (`XI_RawKeyPress`) có thể đọc trực tiếp `uinput` thay vì `XTest`; khi chơi game nên chuyển sang chế độ **`E` (English)** để 100% phím đi thẳng qua `uinput` phần cứng.
-> - **App dùng XWayland trên Wayland (Steam, Electron cũ, Wine/Proton)**: Hyprland chuyển tiếp sự kiện từ `zwp_virtual_keyboard_v1` sang XWayland (cả 67 keycode tiếng Việt đều nằm trong giới hạn 8-bit X11 `8..=255` và tránh hoàn toàn `KEY_POWER`, `KEY_VOLUME*`, `KEY_MUTE`, `KEY_PAUSE`).
+> - **App dùng XWayland trên Wayland (Steam, Electron cũ, Wine/Proton)**: Hyprland chuyển tiếp sự kiện từ `zwp_virtual_keyboard_v1` sang XWayland (cả 34 keycode tiếng Việt đều nằm trong giới hạn 8-bit X11 `8..=255` và tránh hoàn toàn `XF86Audio*`, `XF86AudioMicMute`, `XF86MonBrightness*`, `XF86ScreenSaver`, `KEY_POWER`, `KEY_PAUSE`).
 > - **Bố cục bàn phím**: Hiện map đầu vào `evdev` theo bố cục chuẩn **US QWERTY** (`kb_layout = "us"`).
 
 ---
@@ -65,7 +65,7 @@ unikey-linux/
 │   │   └── src/
 │   │       ├── main.rs       # CLI (--check, --backend, --dump-keymap) & điều phối daemon
 │   │       ├── injector.rs   # Trait `TextInjector` & tự động chọn backend Wayland/X11
-│   │       ├── wayland.rs    # Wayland `zwp_virtual_keyboard_v1` + keymap XKB tĩnh 67 cặp
+│   │       ├── wayland.rs    # Wayland `zwp_virtual_keyboard_v1` + keymap XKB tĩnh 34 phím 4 tầng (134 ký tự)
 │   │       ├── x11.rs        # Xorg `XTest` + Unicode keysym + `_NET_ACTIVE_WINDOW` watcher
 │   │       ├── input.rs      # `evdev` grabber, `uinput` pass-through, lazy Shift, hotkey Ctrl+Shift / Alt+Z
 │   │       ├── hyprland.rs   # Hyprland `.socket2.sock` activewindow watcher
