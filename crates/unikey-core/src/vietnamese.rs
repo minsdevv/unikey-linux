@@ -496,9 +496,14 @@ pub fn is_plausible_vn_prefix(chars: &[char]) -> bool {
         ];
         // Allow `ue` as an intermediate cluster for `uê` only when preceded by an onset
         // (e.g. `nguech65` -> `nguệch`, `tuech65` -> `tuệch`, `hue6` -> `huê`, `khuenh6` -> `khuênh`),
-        // so English words starting with `u` like `user1` still auto-restore properly!
+        // and `eu` as an intermediate cluster for `êu` after `gi` (e.g. `gieu64` -> `giễu`),
+        // so English words like `user1` still auto-restore properly!
         let is_ue_with_onset = parts.nucleus == "ue" && !parts.onset.is_empty();
-        if !is_ue_with_onset && !INTERMEDIATE_CLUSTERS.contains(&parts.nucleus.as_str()) {
+        let is_eu_after_gi = parts.nucleus == "eu" && parts.onset == "gi";
+        if !is_ue_with_onset
+            && !is_eu_after_gi
+            && !INTERMEDIATE_CLUSTERS.contains(&parts.nucleus.as_str())
+        {
             return false;
         }
     }
