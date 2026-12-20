@@ -105,7 +105,13 @@ fn test_long_and_tricky_vietnamese_words() {
         (InputMethod::Vni, "d9uoc75 ", "được"),
         (InputMethod::Vni, "d9uong72 ", "đường"),
         (InputMethod::Vni, "d9ie65u ", "điệu"),
-        // --- VNI: tricky rare words & uu/ưu ---
+        // --- VNI: tricky rare words & uu/ưu, eu/êu ---
+        (InputMethod::Vni, "keu6 ", "kêu"),
+        (InputMethod::Vni, "d9eu62 ", "đều"),
+        (InputMethod::Vni, "neu6 ", "nêu"),
+        (InputMethod::Vni, "reu6 ", "rêu"),
+        (InputMethod::Vni, "treu6 ", "trêu"),
+        (InputMethod::Vni, "meu61 ", "mếu"),
         (InputMethod::Vni, "huych5 ", "huỵch"),
         (InputMethod::Vni, "tuech65 ", "tuệch"),
         (InputMethod::Vni, "tuenh62 ", "tuềnh"),
