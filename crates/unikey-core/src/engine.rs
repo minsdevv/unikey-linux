@@ -769,11 +769,21 @@ impl Engine {
             return Some(EngineAction::Replace { backspaces, text });
         }
 
-        // Single `o` or `u` in nucleus (search from right to left so `u` in `ưa`/`ưu` or `o` in `quơ`/`ơi` works)
-        let idx = (parts.vowel_start..parts.vowel_end).rev().find(|&i| {
-            parse_vowel(self.current.chars[i])
-                .is_some_and(|v| matches!(v.base, VowelBase::O | VowelBase::U))
-        })?;
+        // Single `o` or `u` in nucleus:
+        // - For `uu` / `ưu`, Vietnamese ONLY allows horn on the FIRST `u` (`ưu`, never `uư`).
+        // - Otherwise search from right to left so `u` in `ưa`/`ưu` or `o` in `quơ`/`ơi` works.
+        let uu_pos = (parts.vowel_start..parts.vowel_end.saturating_sub(1)).find(|&i| {
+            parse_vowel(self.current.chars[i]).is_some_and(|v| v.base == VowelBase::U)
+                && parse_vowel(self.current.chars[i + 1]).is_some_and(|v| v.base == VowelBase::U)
+        });
+        let idx = if let Some(first_u) = uu_pos {
+            first_u
+        } else {
+            (parts.vowel_start..parts.vowel_end).rev().find(|&i| {
+                parse_vowel(self.current.chars[i])
+                    .is_some_and(|v| matches!(v.base, VowelBase::O | VowelBase::U))
+            })?
+        };
         let mut v = parse_vowel(self.current.chars[idx])?;
 
         // Double-key undo
@@ -1417,6 +1427,31 @@ mod tests {
             },
         );
         assert_eq!(stripped, "Tieng Viet Dep");
+    }
+
+    #[test]
+    fn uu_horn_and_ue_circumflex_clusters() {
+        // VNI: both `u7u` and `uu7` must produce `ưu`
+        assert_eq!(simulate(&mut vni_engine(), "u7u "), "ưu ");
+        assert_eq!(simulate(&mut vni_engine(), "uu7 "), "ưu ");
+        assert_eq!(simulate(&mut vni_engine(), "luu7 "), "lưu ");
+        assert_eq!(simulate(&mut vni_engine(), "cuu71 "), "cứu ");
+        assert_eq!(simulate(&mut vni_engine(), "cuu17 "), "cứu ");
+        assert_eq!(simulate(&mut vni_engine(), "huu7 "), "hưu ");
+
+        // Telex: both `uwu` and `uuw` must produce `ưu`
+        assert_eq!(simulate(&mut telex_engine(), "uwu "), "ưu ");
+        assert_eq!(simulate(&mut telex_engine(), "uuw "), "ưu ");
+        assert_eq!(simulate(&mut telex_engine(), "luuw "), "lưu ");
+        assert_eq!(simulate(&mut telex_engine(), "cuuws "), "cứu ");
+
+        // VNI & Telex: `ue` -> `uê` clusters (nguệch, tuệch, khuênh, huê)
+        assert_eq!(simulate(&mut vni_engine(), "nguech65 "), "nguệch ");
+        assert_eq!(simulate(&mut vni_engine(), "ngue65ch "), "nguệch ");
+        assert_eq!(simulate(&mut vni_engine(), "tuech65 "), "tuệch ");
+        assert_eq!(simulate(&mut vni_engine(), "khuenh6 "), "khuênh ");
+        assert_eq!(simulate(&mut vni_engine(), "hue6 "), "huê ");
+        assert_eq!(simulate(&mut telex_engine(), "ngueechj "), "nguệch ");
     }
 
     #[test]

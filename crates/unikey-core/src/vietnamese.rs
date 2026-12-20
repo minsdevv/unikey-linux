@@ -491,10 +491,14 @@ pub fn is_plausible_vn_prefix(chars: &[char]) -> bool {
         // Allow temporary intermediate clusters during typing like `iê` being typed as `ie`,
         // `uô` as `uo`, `uyê` as `uye`, `iêu` as `ieu`, `yêu` as `yeu`, `ươu` as `uou`, `ươi` as `uoi`
         const INTERMEDIATE_CLUSTERS: &[&str] = &[
-            "ie", "ye", "ieu", "yeu", "uoi", "uou", "uye", "uây", "oă", "uâ", "iêu", "yêu", "ưo",
-            "ưoi", "ưou",
+            "ie", "ye", "uu", "ieu", "yeu", "uoi", "uou", "uye", "uây", "oă", "uâ", "iêu", "yêu",
+            "ưo", "ưoi", "ưou",
         ];
-        if !INTERMEDIATE_CLUSTERS.contains(&parts.nucleus.as_str()) {
+        // Allow `ue` as an intermediate cluster for `uê` only when preceded by an onset
+        // (e.g. `nguech65` -> `nguệch`, `tuech65` -> `tuệch`, `hue6` -> `huê`, `khuenh6` -> `khuênh`),
+        // so English words starting with `u` like `user1` still auto-restore properly!
+        let is_ue_with_onset = parts.nucleus == "ue" && !parts.onset.is_empty();
+        if !is_ue_with_onset && !INTERMEDIATE_CLUSTERS.contains(&parts.nucleus.as_str()) {
             return false;
         }
     }
