@@ -112,6 +112,9 @@ pub fn build_vietnamese_xkb_keymap() -> (String, HashMap<char, (u32, u32)>) {
         "xkb_keycodes \"unikey_vn\" {\n\
          \tminimum = 8;\n\
          \tmaximum = 255;\n\
+         \tindicator 1 = \"Caps Lock\";\n\
+         \tindicator 2 = \"Num Lock\";\n\
+         \tindicator 3 = \"Scroll Lock\";\n\
          \t<ESC>  = 9;\n\
          \t<BKSP> = 22;\n\
          \t<TAB>  = 23;\n\
@@ -249,6 +252,11 @@ pub fn build_vietnamese_xkb_keymap() -> (String, HashMap<char, (u32, u32)>) {
          \t}};\n\
          \tinterpret Any+AnyOf(all) {{\n\
          \t\taction = SetMods(modifiers=modMapMods,clearLocks);\n\
+         \t}};\n\
+         \tindicator \"Caps Lock\" {{\n\
+         \t\t!allowExplicit;\n\
+         \t\twhichModState = Locked;\n\
+         \t\tmodifiers = Lock;\n\
          \t}};\n\
          }};\n\
          {symbols_sec}\
@@ -732,6 +740,8 @@ mod tests {
         assert!(map.contains_key(&'\t'));
         assert!(keymap.contains("xkb_keymap"));
         assert!(keymap.contains("FOUR_LEVEL"));
+        assert!(keymap.contains("indicator 1 = \"Caps Lock\""));
+        assert!(keymap.contains("indicator \"Caps Lock\""));
         assert!(keymap.contains("U00FA")); // ú
         assert!(keymap.contains("U1EBF")); // ế
         assert!(keymap.contains("U0111")); // đ
