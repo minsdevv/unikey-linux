@@ -494,11 +494,14 @@ pub fn is_plausible_vn_prefix(chars: &[char]) -> bool {
             "ie", "ye", "eu", "uu", "ieu", "yeu", "uoi", "uou", "uye", "uây", "oă", "uâ", "iêu",
             "yêu", "ưo", "ưoi", "ưou",
         ];
-        // Allow `ue` as an intermediate cluster for `uê` only when preceded by an onset
-        // (e.g. `nguech65` -> `nguệch`, `tuech65` -> `tuệch`, `hue6` -> `huê`, `khuenh6` -> `khuênh`),
-        // so English words starting with `u` like `user1` still auto-restore properly!
-        let is_ue_with_onset = parts.nucleus == "ue" && !parts.onset.is_empty();
-        if !is_ue_with_onset && !INTERMEDIATE_CLUSTERS.contains(&parts.nucleus.as_str()) {
+        // Allow `ue` as an intermediate cluster for `uê` when preceded by an onset
+        // (e.g. `nguech65` -> `nguệch`, `tuech65` -> `tuệch`, `hue6` -> `huê`, `khuenh6` -> `khuênh`)
+        // or when empty-onset `u` has no tone yet (e.g. `ue6` -> `uê`, `uec16` -> `uếc`, `uee` -> `uê`),
+        // so English words starting with `u` + tone like `user1` (`ús` + `e` -> `úe`) still auto-restore!
+        let is_ue_candidate = parts.nucleus == "ue"
+            && (!parts.onset.is_empty()
+                || parse_vowel(chars[parts.vowel_start]).is_some_and(|v| v.tone == Tone::None));
+        if !is_ue_candidate && !INTERMEDIATE_CLUSTERS.contains(&parts.nucleus.as_str()) {
             return false;
         }
     }

@@ -421,10 +421,14 @@ impl Engine {
         let is_vni_dd_abbrev =
             ch == '9' && self.config.allow_dd_abbrev && is_d_abbrev_candidate(&self.current.chars);
 
+        // Allow VNI `6` to turn empty-onset `ue` (even after tone on `u`, e.g. `ue16` -> `uế`) into `uê`
+        let is_ue_circumflex = ch == '6' && is_ue_circumflex_candidate(&self.current.chars);
+
         // In VNI, if spell_check is on and the current buffer is already invalid Vietnamese
         // (e.g. `pass`, `user`, `http`), refuse to mark and let digit pass through!
         if self.config.spell_check
             && !is_vni_dd_abbrev
+            && !is_ue_circumflex
             && !is_plausible_vn_prefix(&self.current.chars)
         {
             return None;
@@ -1011,6 +1015,14 @@ fn is_d_abbrev_candidate(chars: &[char]) -> bool {
             && !is_vowel(c)
             && !matches!(c.to_ascii_lowercase(), 'f' | 'j' | 'w' | 'z')
     })
+}
+
+/// Check if `chars` is an empty-onset `ue` cluster awaiting circumflex `^` (`uê`, e.g. `ue16` -> `uế`).
+fn is_ue_circumflex_candidate(chars: &[char]) -> bool {
+    let Some(parts) = analyze_syllable(chars) else {
+        return false;
+    };
+    parts.onset.is_empty() && parts.nucleus == "ue"
 }
 
 pub fn is_word_separator(ch: char) -> bool {

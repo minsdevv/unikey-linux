@@ -564,19 +564,31 @@ fn handle_key_event(
                 vk_routed_keys.remove(&code.0);
                 return;
             }
-            // Hardware key-repeat (value == 2) on a vk-routed key (e.g. holding Backspace or `-` or Space)
-            if let Ok(mut st) = state.lock() {
-                st.engine.reset_all();
-            }
+            // Hardware key-repeat (value == 2) on a vk-routed key:
+            // Keep Backspace & Space synchronized with engine/Word History instead of wiping it!
             if code == KeyCode::KEY_BACKSPACE {
+                if let Ok(mut st) = state.lock() {
+                    let _ = st.engine.process_backspace();
+                }
                 let _ = wayland.inject_backspace(mods.shift());
                 *last_vk_emit = Instant::now();
-            } else if matches!(code, KeyCode::KEY_ENTER | KeyCode::KEY_KPENTER) {
-                let _ = wayland.inject_enter(mods.shift());
+            } else if code == KeyCode::KEY_SPACE {
+                if let Ok(mut st) = state.lock() {
+                    let _ = st.engine.process_key(KeyInput::new(' '));
+                }
+                let _ = wayland.inject_char(' ', mods.shift());
                 *last_vk_emit = Instant::now();
-            } else if let Some(ki) = evdev_to_key_input(code, mods.shift(), mods.caps_lock) {
-                let _ = wayland.inject_char(ki.ch, mods.shift());
-                *last_vk_emit = Instant::now();
+            } else {
+                if let Ok(mut st) = state.lock() {
+                    st.engine.reset_all();
+                }
+                if matches!(code, KeyCode::KEY_ENTER | KeyCode::KEY_KPENTER) {
+                    let _ = wayland.inject_enter(mods.shift());
+                    *last_vk_emit = Instant::now();
+                } else if let Some(ki) = evdev_to_key_input(code, mods.shift(), mods.caps_lock) {
+                    let _ = wayland.inject_char(ki.ch, mods.shift());
+                    *last_vk_emit = Instant::now();
+                }
             }
             return;
         }
