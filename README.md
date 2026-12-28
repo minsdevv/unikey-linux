@@ -139,19 +139,31 @@ sudo udevadm trigger --subsystem-match=misc --attr-match=name=uinput
 
 ## Cài đặt & Sử dụng nhanh
 
-### 1. Clone, kiểm tra & cài đặt
+### Cách 1 — Cài nhanh 1 lệnh trực tiếp từ GitHub (khuyên dùng)
+```bash
+# Cài cơ bản (build & cài vào ~/.local/bin + systemd user + .desktop)
+curl -fsSL https://raw.githubusercontent.com/minsdevv/unikey-linux/main/install.sh | bash
+
+# Hoặc cài trọn gói (tự cài gói hệ thống + cấp quyền uinput/input + bật systemd service):
+curl -fsSL https://raw.githubusercontent.com/minsdevv/unikey-linux/main/install.sh | bash -s -- --with-deps --setup-uinput --enable-service
+```
+
+### Cách 2 — Clone repo & chạy `./install.sh`
 ```bash
 git clone https://github.com/minsdevv/unikey-linux.git
 cd unikey-linux
 
-# Build release và cài 3 binary (unikey-linux, unikey-ctl, unikey-gui) vào ~/.local/bin
-./scripts/install.sh
+# Cài đầy đủ (xem thêm tùy chọn bằng ./install.sh --help)
+./install.sh --setup-uinput --enable-service
 
 # Kiểm tra môi trường (an toàn, chỉ đọc, không grab phím)
 unikey-linux --check
+
+# Gỡ cài đặt (thêm --purge nếu muốn xóa luôn ~/.config/unikey-linux)
+./install.sh --uninstall
 ```
 
-*(Đảm bảo `~/.local/bin` nằm trong `$PATH` của shell.)*
+*(Đảm bảo `~/.local/bin` nằm trong `$PATH` của shell. Các cờ hữu ích của `install.sh`: `--with-deps`, `--setup-uinput`, `--enable-service`, `--no-gui`, `--prefix <dir>`, `-y/--yes`, `--uninstall`, `--purge`.)*
 
 ### 2. Chạy thử ngay (tự tạm dừng `fcitx5` / `ibus-daemon` để tránh gõ trùng dấu)
 
