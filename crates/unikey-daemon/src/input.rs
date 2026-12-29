@@ -30,11 +30,15 @@ pub fn discover_devices() -> Vec<DiscoveredDevice> {
         let name = dev.name().unwrap_or("unknown").to_string();
         let lower = name.to_ascii_lowercase();
 
-        // Never grab or watch our own virtual devices or ydotoold/fcitx virtual devices
+        // Never grab or watch our own virtual devices or other virtual HID/remapper devices
         if lower.contains("unikey-linux")
             || lower.contains("ydotoold")
             || lower.contains("hl-virtual-keyboard")
             || lower.contains("fcitx")
+            || lower.contains("libvirtualhid")
+            || lower.contains("virtualhid")
+            || lower.contains("keyd")
+            || lower.contains("kanata")
             || dev.input_id().bus_type() == BusType::BUS_VIRTUAL
         {
             continue;
@@ -315,10 +319,21 @@ pub fn run_input_loop(
         }
 
         let kb_count = keyboards.len();
+        let mut dead_ptrs: Vec<usize> = Vec::new();
+        let mut dead_kbs: Vec<usize> = Vec::new();
 
         // 1. Check pointer click events first (mouse click resets word & history!)
         for (i, ptr) in pointers.iter_mut().enumerate() {
-            if poll_fds[kb_count + i].revents & libc::POLLIN == 0 {
+            let revents = poll_fds[kb_count + i].revents;
+            if revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
+                tracing::info!(
+                    "Pointer disconnected, removing from poll loop: {}",
+                    ptr.name
+                );
+                dead_ptrs.push(i);
+                continue;
+            }
+            if revents & libc::POLLIN == 0 {
                 continue;
             }
             match ptr.device.fetch_events() {
@@ -340,18 +355,41 @@ pub fn run_input_loop(
                     }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(e) if e.raw_os_error() == Some(libc::ENODEV) => {
+                    tracing::info!("Pointer removed (ENODEV), dropping fd: {}", ptr.name);
+                    dead_ptrs.push(i);
+                }
                 Err(e) => tracing::debug!("Pointer {} read error: {e}", ptr.name),
             }
         }
 
         // 2. Process keyboard events
         for (i, kb) in keyboards.iter_mut().enumerate() {
-            if poll_fds[i].revents & libc::POLLIN == 0 {
+            let revents = poll_fds[i].revents;
+            if revents & (libc::POLLERR | libc::POLLHUP | libc::POLLNVAL) != 0 {
+                tracing::info!(
+                    "Keyboard disconnected, removing from poll loop: {} ({})",
+                    kb.name,
+                    kb.path.display()
+                );
+                dead_kbs.push(i);
+                continue;
+            }
+            if revents & libc::POLLIN == 0 {
                 continue;
             }
             let events: Vec<InputEvent> = match kb.device.fetch_events() {
                 Ok(iter) => iter.collect(),
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => continue,
+                Err(e) if e.raw_os_error() == Some(libc::ENODEV) => {
+                    tracing::info!(
+                        "Keyboard removed (ENODEV), dropping fd: {} ({})",
+                        kb.name,
+                        kb.path.display()
+                    );
+                    dead_kbs.push(i);
+                    continue;
+                }
                 Err(e) => {
                     tracing::warn!("Keyboard {} read error: {e}", kb.name);
                     continue;
@@ -393,6 +431,14 @@ pub fn run_input_loop(
                     &state,
                 );
             }
+        }
+
+        // Prune disconnected devices in reverse order so poll() never busy-loops on POLLHUP/POLLERR!
+        for idx in dead_ptrs.into_iter().rev() {
+            pointers.swap_remove(idx);
+        }
+        for idx in dead_kbs.into_iter().rev() {
+            keyboards.swap_remove(idx);
         }
     }
 
